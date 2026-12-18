@@ -14,7 +14,7 @@ I'm glad to present this analysis of a Golang crypter output (or *the crypt*, as
 
 ## A Few Words About the Sample
 
-I was bored and decided to look for something interesting to take apart. That's how this little specimen ended up on my analysis bench. The sample was downloaded from [MalwareBazaar](https://bazaar.abuse.ch/).
+I was bored and decided to look for something interesting to take apart. That's how this little specimen ended up on my analysis bench. The sample was downloaded from [MalwareBazaar](https://bazaar.abuse.ch/sample/b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9/).
 
 **SHA256:**
 
