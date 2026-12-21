@@ -46,7 +46,7 @@ What does this mysterious overlay do when the program executes?
 
 **Absolutely nothing.**
 
-At this point, you probably think I've been messing with you all along. But bear with me: this overlay actually serves a purpose. Remember, we're dealing with the output of crypter software, and its developers apparently have a few tricks up their sleeves.
+At this point, you probably think I've been f4king around. But bear with me: this overlay actually serves a purpose. Remember, we're dealing with the output of crypter software, and its developers apparently have a few tricks up their sleeves.
 
 The actual Golang program occupies approximately 7 MiB. Everything beyond that is data not described by the PE section table, totalling roughly 89 MiB and split into three distinct parts:
 
