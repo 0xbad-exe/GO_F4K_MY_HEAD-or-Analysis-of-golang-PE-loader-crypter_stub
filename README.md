@@ -29,3 +29,79 @@ Technically, what we have here is a PE loader written in Golang. Its primary pur
 During dynamic analysis, the sample exhibited behaviour and IOCs consistent with Vidar Stealer. However, there's a catch: I haven't analysed the actual payload yet, and its internals remain outside the scope of this research. Therefore, I can't conclusively confirm whether the embedded payload is indeed Vidar Stealer.
 
 For now, let's focus on what we actually have in front of us: a Golang PE loader/crypter stub, its structure, and the tricks it uses to make a relatively straightforward task look much more complicated than it really is.
+
+## The Overlay That Does Absolutely Nothing
+
+<p align="center">
+<img width="845" height="563" alt="Screenshot_272" src="https://github.com/user-attachments/assets/43d3fa2a-bed9-4923-a701-7e9d78e74490" />
+</p>
+
+Have a look at the screenshot. At first glance, everything seems pretty normal. Low entropy across the PE sections, all the expected sections are present, nothing particularly suspicious. Except for one little detail: almost 8 bits per byte in the region that Detect It Easy (DiE) identifies as an overlay.
+
+My first thought was: *"Yeah... that's probably the encrypted payload, wrapped in some fancy encryption scheme."* Naturally, I went straight for the scalpel, ready to decapitate this part of the program.
+
+But after some research and a deeper dive into the bytes, things started to make sense.
+
+What does this mysterious overlay do when the program executes?
+
+**Absolutely nothing.**
+
+At this point, you probably think I've been messing with you all along. But bear with me: this overlay actually serves a purpose. Remember, we're dealing with the output of crypter software, and its developers apparently have a few tricks up their sleeves.
+
+The actual Golang program occupies approximately 7 MiB. Everything beyond that is data not described by the PE section table, totalling roughly 89 MiB and split into three distinct parts:
+
+1. **1 MiB of zero bytes.** A nice, empty space to get things started.
+2. **The Authenticode certificate table.** It contains a self-signed certificate issued to *"Granite Systems Systems"*, accompanied by a timestamp from DigiCert dated 2026-12-17.
+3. **88 MiB of random data.** Its entropy is 7.999998 bits per byte, which is about as close to pure randomness as you can get.
+
+<p align="center">
+<img width="928" height="792" alt="Screenshot_274" src="https://github.com/user-attachments/assets/484f2956-b18f-49aa-84c6-78be6a9e2741" />
+</p>
+
+<p align="center">
+<img width="902" height="684" alt="Screenshot_276" src="https://github.com/user-attachments/assets/406ad7d4-7048-4b56-95ab-016ce0e654a9" />
+</p>
+
+Now that we know what this overlay actually contains, let's get to the more interesting question: **why the hell is it there?**
+
+I can think of several possible reasons.
+
+### 1. To make scanning more inconvenient
+
+A larger file means more data to process. Some security services impose relatively strict upload limits, and large files can cause performance issues or scanning timeouts. Although 89 MiB is still within VirusTotal's documented upload limit, this kind of padding can certainly make life less convenient for automated analysis infrastructure.
+
+### 2. To make cleanup less straightforward
+
+Zero padding compresses to practically nothing and is easy to recognise and remove. Random data, on the other hand, cannot be compressed effectively and doesn't look like ordinary padding.
+
+It won't stop a competent analyst from removing it, but it can make naive file-cleanup and normalisation routines less straightforward.
+
+### 3. To mislead analysts
+
+Damn, I fell for this one myself.
+
+As I mentioned earlier, my first assumption was that this overlay contained an encrypted payload. With almost 8 bits of entropy per byte, that seemed like a reasonable starting point.
+
+But nope. The actual payload is hiding somewhere else, inside the `.rdata` section. We'll get to that a little later.
+
+### 4. To give every copy a different hash
+
+Here's where things get more interesting.
+
+Since the random data is appended beyond the last PE section, it can be modified without necessarily invalidating the existing Authenticode signature. This means the crypter distributor can generate a different SHA256 hash for every copy simply by appending a fresh batch of random bytes.
+
+No need to rebuild the executable. No need to sign it again. Just generate a new random tail and you're good to go.
+
+### 5. To create an illusion of legitimacy
+
+And finally, the certificate.
+
+A self-signed certificate with a timestamp from DigiCert gives the file the appearance of a properly signed executable. It might look reassuring at first glance, especially to someone who doesn't bother checking the certificate chain.
+
+*"Hey, look at me! I'm definitely legitimate software. I certainly don't steal your data!"*
+
+Well, not so fast, lad.
+
+A self-signed certificate doesn't establish publisher trust. The presence of a timestamp doesn't magically turn it into a trusted publisher either.
+
+**And that's the beauty of misdirection: sometimes the most suspicious-looking part of a malware sample is there to distract you from the part that actually matters.**
