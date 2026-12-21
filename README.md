@@ -62,7 +62,7 @@ The actual Golang program occupies approximately 7 MiB. Everything beyond that i
 <img width="902" height="684" alt="Screenshot_276" src="https://github.com/user-attachments/assets/406ad7d4-7048-4b56-95ab-016ce0e654a9" />
 </p>
 
-Now that we know what this overlay actually contains, let's get to the more interesting question: **why the hell is it there?**
+Now that we know what this overlay actually contains, let's get to the more interesting question: **why the hell is it even there?**
 
 I can think of several possible reasons.
 
