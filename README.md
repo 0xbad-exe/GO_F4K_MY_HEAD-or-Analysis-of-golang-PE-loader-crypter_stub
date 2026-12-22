@@ -125,3 +125,57 @@ Fortunately, you don't have to.
 For now, the most important thing you need to know is that `main_main` acts as the central orchestrator, calling the other functions responsible for the loader's functionality.
 
 We'll leave the junk instructions to the dungeon crawlers and focus on what actually matters.
+
+### `main.j3LCWKrttC` — Self-Pleasure (`main.self_pleasure`)
+
+Let's start with the first function worth looking at: `main.j3LCWKrttC`, which I've decided to give the much more entertaining codename `self_pleasure`. So, from now on, we'll call it `main.self_pleasure`.
+
+Here's what we have:
+
+```go
+func j3LCWKrttC() string {
+
+    h, _ := syscall.LoadLibrary("kernel32.dll")
+
+    p, _ := syscall.GetProcAddress(h, "GetModuleFileNameW")
+
+    var buf [32768]uint16 // 64 KB, zeroed with REP STOSQ
+
+    n, _, _ := syscall.SyscallN(
+        p,
+        0,
+        uintptr(unsafe.Pointer(&buf[0])),
+        32768,
+    )
+
+    if n == 0 { /* junk */ return "" }
+
+    return syscall.UTF16ToString(buf[:n])
+}
+```
+
+Despite the rather questionable name, this function is actually quite straightforward.
+
+It dynamically resolves `GetModuleFileNameW` from `kernel32.dll` and calls it with a `NULL` module handle. In Windows API terms, this means we're asking for the full path of the executable associated with the current process.
+
+A few things worth pointing out:
+
+- `buf` is an array of 32,768 UTF-16 characters, giving us a 64 KiB buffer.
+- `SyscallN` invokes the resolved API function directly.
+- The first argument passed to `GetModuleFileNameW` is `0`, which tells Windows to return the path of the current executable.
+- If the call fails, the function returns an empty string.
+- Finally, `UTF16ToString` converts the returned UTF-16 characters into a regular Go string.
+
+**So, what does it actually give us?**
+
+The full path to the crypter stub currently running on the victim's machine.
+
+And this is where things get a little more interesting.
+
+`main.main` calls `self_pleasure` during startup, stores the returned path, and later passes it to another function called `wRl0JA5Toy4`.
+
+That function uses the collected path to modify the process's image path and command-line information. In other words, the loader manipulates the process metadata so that the subsequently executed in-memory payload sees the identity of the original executable rather than the loader itself.
+
+A rather useful little trick when you're trying to make one program pretend to be another.
+
+We'll get to `wRl0JA5Toy4` later. For now, remember this path — it's going to play an important role in the next stages of the loader's execution.
