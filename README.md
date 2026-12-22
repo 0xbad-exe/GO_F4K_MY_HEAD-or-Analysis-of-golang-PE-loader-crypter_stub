@@ -105,3 +105,23 @@ Well, not so fast, lad.
 A self-signed certificate doesn't establish publisher trust. The presence of a timestamp doesn't magically turn it into a trusted publisher either.
 
 **And that's the beauty of misdirection: sometimes the most suspicious-looking part of a malware sample is there to distract you from the part that actually matters.**
+
+## Let's Get to the Real Business
+
+Interesting things we've got here so far.
+
+The developer of this PE loader dealt us a pretty shitty hand — the kind you'd normally want to throw away immediately. But as more cards hit the table, things start looking a little different, and you begin to see an opportunity.
+
+So, let's continue this journey and get to the main functionality, without drowning in unnecessary junk code, shall we?
+
+### The Behemoth Called `main_main`
+
+Once upon a time, far, far away, in the dungeon of dust and bytes, there lived a crawling behemoth of a function called `main_main`.
+
+Rumours had it that this beast contained billions of junk instructions, all carefully arranged to conceal its true nature. And believe me, you don't want to see that mess.
+
+Fortunately, you don't have to.
+
+For now, the most important thing you need to know is that `main_main` acts as the central orchestrator, calling the other functions responsible for the loader's functionality.
+
+We'll leave the junk instructions to the dungeon crawlers and focus on what actually matters.
