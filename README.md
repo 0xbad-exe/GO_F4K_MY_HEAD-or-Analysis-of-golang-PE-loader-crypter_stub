@@ -349,5 +349,111 @@ func whIDkj(
 ) (uintptr, error)
 ```
 
+### `main.vILjTmjDw7Ldlp` — Sherlock (`main.sherlock`)
 
+Time to introduce another little helper. I've named this one `sherlock`, and its job is pretty straightforward: find the address of the current thread's TEB (Thread Environment Block).
+
+The TEB is a per-thread Windows structure that provides access to various pieces of thread-related information, including a pointer to the PEB (Process Environment Block).
+
+Why does our loader need it?
+
+As it turns out, quite a few things depend on it:
+
+- `TEB + 0x60` gives us access to the PEB. This is used by `h4VSqBcQlY` and `wRl0JA5Toy4` to manipulate process-related information.
+- `TEB + 0x58` contains the thread's TLS pointer, which is used by `yGQ2wCH` when preparing TLS for the payload.
+
+This function is called from five locations: `main.main`, `h4VSqBcQlY`, `wRl0JA5Toy4`, and twice from `yGQ2wCH`.
+
+**So, how does it actually retrieve the TEB?**
+
+Normally, native Windows code can access the current thread's TEB directly through the `GS` segment register on x64:
+
+```asm
+mov rax, gs:[30h]
+```
+
+Go doesn't provide a straightforward way to insert inline assembly into ordinary Go functions, so the author takes a different route and asks Windows to do the job.
+
+The function follows a simple sequence:
+
+**1. Get the current thread handle**
+
+It calls `GetCurrentThread` through the `qSCXCmI9Vh` LazyProc variable.
+
+The API returns a pseudo-handle with the value `-2` (`0xFFFFFFFFFFFFFFFE` on x64), representing the current thread. No need to open a new handle or worry about closing it.
+
+**2. Prepare the output structure**
+
+Next, it allocates a 48-byte (`0x30`) `THREAD_BASIC_INFORMATION` structure.
+
+This structure will receive information about the requested thread, including the address of its TEB.
+
+**3. Ask Windows for the information**
+
+The function calls `NtQueryInformationThread` through `gTaU9`, passing five arguments:
+
+| Argument | Value | Purpose |
+|---|---|---|
+| ThreadHandle | Current thread pseudo-handle | Identifies the thread |
+| ThreadInformationClass | `0` | `ThreadBasicInformation` |
+| ThreadInformation | Pointer to the output structure | Receives the result |
+| ThreadInformationLength | `0x30` | Structure size |
+| ReturnLength | `NULL` | No returned length required |
+
+Windows fills in the structure, and all that's left is to retrieve the `TebBaseAddress` field at offset `0x08`.
+
+That's the entire trick.
+
+**A small observation:** the function doesn't check anything. Neither the returned `NTSTATUS` nor the error value from `LazyProc.Call` is examined. If the query fails, the function simply returns whatever happens to be in `TebBaseAddress` — zero in the normal zero-initialised Go allocation case.
+
+The callers don't perform any additional NULL checks either, meaning a failed query could result in an invalid memory access when they attempt to follow the TEB pointer.
+
+### Reconstructed Go code
+
+Here's my reconstruction of the function and its supporting structures:
+
+```go
+// THREAD_BASIC_INFORMATION on x64 (0x30 bytes)
+
+type threadBasicInformation struct {
+    ExitStatus     int32
+    _              uint32
+    TebBaseAddress uintptr    // +0x08
+    ClientID       [2]uintptr // UniqueProcess, UniqueThread
+    AffinityMask   uintptr
+    Priority       int32
+    BasePriority   int32
+}
+
+var (
+    qSCXCmI9Vh = kernel32.NewProc("GetCurrentThread")
+    gTaU9      = ntdll.NewProc("NtQueryInformationThread")
+)
+
+// All four arguments are zero at every observed call site
+// and are never used. Most likely obfuscator-generated padding.
+
+func vILjTmjDw7Ldlp(
+    _, _, _, _ uintptr,
+) uintptr {
+
+    hThread, _, _ := qSCXCmI9Vh.Call()
+
+    tbi := new(threadBasicInformation)
+
+    gTaU9.Call(
+        hThread,
+        0,
+        uintptr(unsafe.Pointer(tbi)),
+        unsafe.Sizeof(*tbi),
+        0,
+    )
+
+    return tbi.TebBaseAddress
+}
+```
+
+Nothing particularly sophisticated here. Just a little Windows API detour to obtain a structure that could otherwise be accessed directly through the `GS` register.
+
+And with `sherlock` doing the detective work, our loader now has access to the structures it needs to prepare the process for the payload.
 
