@@ -194,7 +194,7 @@ Let's break down how this little piece of magic works.
 
 **1. Finding the process parameters**
 
-First, the function calls another obfuscated routine, `vILjTmjDw7Ldlp`, which retrieves the current thread's TEB using `NtQueryInformationThread`.
+First, the function calls another obfuscated routine, `vILjTmjDw7Ldlp-sherlock`, which retrieves the current thread's TEB using `NtQueryInformationThread`.
 
 From there, it follows two pointers:
 
