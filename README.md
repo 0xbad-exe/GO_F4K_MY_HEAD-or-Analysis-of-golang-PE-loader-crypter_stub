@@ -457,3 +457,52 @@ Nothing particularly sophisticated here. Just a little Windows API detour to obt
 
 And with `sherlock` doing the detective work, our loader now has access to the structures it needs to prepare the process for the payload.
 
+### `main.h4VSqBcQlY` — PEB Image Base Patch
+
+This function does one deceptively simple thing: it makes the process's PEB report the payload's base address as the image base of the current process.
+
+It takes one meaningful argument — the base address of the mapped payload. The remaining arguments are always zero or false at the call site and appear to be nothing more than obfuscator padding.
+
+The function retrieves the current thread's TEB using `vILjTmjDw7Ldlp` (`sherlock`), follows `TEB + 0x60` to reach the PEB, and overwrites `PEB.ImageBaseAddress` at offset `+0x10` with the supplied payload base.
+
+No checks, no error handling, and no return value. Straight to the point.
+
+Why does this matter?
+
+`PEB.ImageBaseAddress` is the address Windows exposes as the main executable's image base. For example, `GetModuleHandle(NULL)` retrieves the current process's main module handle, which normally corresponds to this address. Code that uses that handle to locate its own PE headers, resources, or version information will therefore be directed to the payload rather than the original Go stub.
+
+Without this patch, the payload would still see the Go stub's image base and could end up inspecting the wrong executable. By changing the field, the loader makes the payload's view of the process look a little more like that of a normally launched executable.
+
+But there's a catch.
+
+The patch only changes `PEB.ImageBaseAddress`. It does **not** update the loader's module list under `PEB.Ldr`. Consequently, the first entry in that list still describes the original Go stub, including its image base, path, and image size.
+
+This leaves us with an inconsistency: `PEB.ImageBaseAddress` points to the mapped payload, while the loader's module list still identifies the Go stub as the process's main image. In a memory dump, this can be a useful clue — especially when the reported image base points into a private memory allocation that has no corresponding entry in the loader's module list.
+
+In other words, the developer changed the sign on the front door but forgot to update the building directory.
+
+```go
+// h4VSqBcQlY makes the PEB report the payload as the process's main module.
+//
+// Only base is used; the other parameters are always zero or false
+// (obfuscator padding).
+
+func h4VSqBcQlY(base, _, _, _ uintptr, _ bool) {
+    teb := vILjTmjDw7Ldlp(0, 0, 0, 0)
+
+    peb := *(*uintptr)(unsafe.Pointer(teb + 0x60)) // TEB.ProcessEnvironmentBlock
+
+    *(*uintptr)(unsafe.Pointer(peb + 0x10)) = base // PEB.ImageBaseAddress
+}
+
+// Call site in main.main:
+//
+// xwMFPQas = *(*uintptr)(unsafe.Pointer(
+//     *(*uintptr)(unsafe.Pointer(
+//         vILjTmjDw7Ldlp(0, 0, 0, 0) + 0x60,
+//     )) + 0x10,
+// ))
+//
+// h4VSqBcQlY(base, 0, 0, 0, false)
+```
+
