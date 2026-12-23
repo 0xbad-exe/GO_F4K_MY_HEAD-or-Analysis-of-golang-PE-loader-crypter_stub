@@ -362,7 +362,7 @@ As it turns out, quite a few things depend on it:
 - `TEB + 0x60` gives us access to the PEB. This is used by `h4VSqBcQlY` and `wRl0JA5Toy4` to manipulate process-related information.
 - `TEB + 0x58` contains the thread's TLS pointer, which is used by `yGQ2wCH` when preparing TLS for the payload.
 
-This function is called from five locations: `main.main`, `h4VSqBcQlY`, `wRl0JA5Toy4`, and twice from `yGQ2wCH`.
+This function is called from five locations: `main.main`, `h4VSqBcQlY`, `wRl0JA5Toy4-claypot`, and twice from `yGQ2wCH`.
 
 **So, how does it actually retrieve the TEB?**
 
