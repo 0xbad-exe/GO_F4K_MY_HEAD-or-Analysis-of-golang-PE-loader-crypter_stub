@@ -126,5 +126,31 @@ For now, the most important thing you need to know is that `main_main` acts as t
 
 We'll leave the junk instructions to the dungeon crawlers and focus on what actually matters.
 
+### Extracting the Payload — The Actual Treasure
 
+In general, the loader unpacks an embedded executable directly in memory, manually maps it into the current process's virtual address space, and manipulates internal Windows execution structures before transferring control to the payload. That's it.
+
+But let's be honest: what is the most important part of all this analysis?
+
+As you probably think, I'm just trying to mog the developers behind this crypter, show them who the real cybersecurity genius is, and demonstrate my incredible skills in AI prompting, vibe coding, and copy-pasting?!
+
+Of course not, my candy bars. <3
+
+The most important part is extracting the payload itself. After all, we're dealing with a crypter, a PE loader, and a dropper. Understanding how the loader works is interesting, but recovering the executable it was designed to conceal is the real prize.
+
+Execution begins by querying the current process command line through dynamically resolved Windows APIs and deobfuscating an embedded payload of approximately 695 KB stored inside the binary.
+
+The decryption routine consists of two stages. First, it applies a stream cipher driven by a Linear Congruential Generator (LCG), using the constants `0x41C64E6D` and `0x3039`, commonly associated with the Microsoft Visual C runtime. This operation decrypts the raw payload bytes. The second stage reverses a Fisher-Yates shuffle, using a separate Numerical Recipes LCG seeded with the multiplier `0x19660D` and increment `0x3C6EF35F`, restoring the original byte order and, consequently, the PE structure.
+
+Once decrypted, the loader validates the DOS (`MZ`) and PE signatures, allocates a `PAGE_EXECUTE_READWRITE` memory region corresponding to the image's `SizeOfImage`, and manually maps the PE headers and individual sections to their respective virtual addresses.
+
+Before transferring execution to the payload, the loader performs extensive PEB and loader-structure manipulation to make the manually mapped image appear more like a conventionally loaded executable and support its execution requirements.
+
+It overwrites `PEB.ImageBaseAddress` with the newly allocated image base and modifies `RTL_USER_PROCESS_PARAMETERS` to spoof both `ImagePathName` and `CommandLine` in memory.
+
+TLS initialization requires additional work. The loader scans the `.text` section of `ntdll.dll` for internal loader routines and temporarily modifies fields of the primary executable's `LDR_DATA_TABLE_ENTRY`, including `DllBase`, `EntryPoint`, and `SizeOfImage`, redirecting them to the manually mapped payload. It also initializes the required TLS-related structures and invokes the payload's TLS callbacks with `DLL_PROCESS_ATTACH` before restoring the original loader entry.
+
+Finally, the loader registers its exception-handling and instrumentation-related structures and transfers execution to the payload's `AddressOfEntryPoint` through `syscall.SyscallN`.
+
+And that's the interesting part: what initially looked like a complicated collection of obfuscation routines, loader tricks, and Windows internals ultimately serves one purpose — getting the concealed executable into memory and executing it without relying on the conventional Windows image-loading mechanism.
 
