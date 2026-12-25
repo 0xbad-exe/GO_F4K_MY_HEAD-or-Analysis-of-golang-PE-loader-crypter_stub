@@ -130,14 +130,6 @@ We'll leave the junk instructions to the dungeon crawlers and focus on what actu
 
 In general, the loader unpacks an embedded executable directly in memory, manually maps it into the current process's virtual address space, and manipulates internal Windows execution structures before transferring control to the payload. That's it.
 
-But let's be honest: what is the most important part of all this analysis?
-
-As you probably think, I'm just trying to mog the developers behind this crypter, show them who the real cybersecurity genius is, and demonstrate my incredible skills in AI prompting, vibe coding, and copy-pasting?!
-
-Of course not, my candy bars. <3
-
-The most important part is extracting the payload itself. After all, we're dealing with a crypter, a PE loader, and a dropper. Understanding how the loader works is interesting, but recovering the executable it was designed to conceal is the real prize.
-
 Execution begins by querying the current process command line through dynamically resolved Windows APIs and deobfuscating an embedded payload of approximately 695 KB stored inside the binary.
 
 The decryption routine consists of two stages. First, it applies a stream cipher driven by a Linear Congruential Generator (LCG), using the constants `0x41C64E6D` and `0x3039`, commonly associated with the Microsoft Visual C runtime. This operation decrypts the raw payload bytes. The second stage reverses a Fisher-Yates shuffle, using a separate Numerical Recipes LCG seeded with the multiplier `0x19660D` and increment `0x3C6EF35F`, restoring the original byte order and, consequently, the PE structure.
@@ -154,3 +146,10 @@ Finally, the loader registers its exception-handling and instrumentation-related
 
 And that's the interesting part: what initially looked like a complicated collection of obfuscation routines, loader tricks, and Windows internals ultimately serves one purpose — getting the concealed executable into memory and executing it without relying on the conventional Windows image-loading mechanism.
 
+But let's be honest: what is the most important part of all this analysis?
+
+As you probably think, I'm just trying to mog the developers behind this crypter, show them who the real cybersecurity genius is, and demonstrate my incredible skills in AI prompting, vibe coding, and copy-pasting?!
+
+Of course not, my candy bars. <3
+
+The most important part is extracting the payload itself. After all, we're dealing with a crypter, a PE loader, and a dropper. Understanding how the loader works is interesting, but recovering the executable it was designed to conceal is the real prize.
