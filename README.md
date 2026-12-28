@@ -508,15 +508,3 @@ This is particularly interesting because Telegram and Steam are legitimate servi
 
 The use of Telegram-related infrastructure, Steam profile references, and the observed registration-style requests resembles communication patterns associated with information stealers, including Vidar-like malware.
 
-#### 7. Why These Findings Matter
-
-At this point, we have achieved two important objectives:
-
-- Successfully recovered the concealed executable from the loader's memory.
-- Collected network indicators that can be investigated further.
-
-The recovered payload can now be examined independently, while the observed domains, IP addresses, URI paths, build identifier, and other relevant artifacts can be preserved for further threat intelligence research.
-
-These findings are also useful when developing detection logic. In particular, the combination of loader behavior, memory-mapping characteristics, and network communication patterns can provide valuable material for creating and testing YARA rules and other detection signatures.
-
-And that's a much better result than simply watching a suspicious process appear in Task Manager.
