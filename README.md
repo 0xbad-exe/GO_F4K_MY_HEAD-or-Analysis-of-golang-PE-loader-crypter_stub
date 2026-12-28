@@ -153,3 +153,42 @@ As you might probably think, I'm just trying to mog the developers behind this c
 Of course not, my candy bars. <3
 
 The most important part is extracting the payload itself. After all, we're dealing with a crypter, a PE loader. Understanding how the loader works is interesting, but recovering the executable it was designed to conceal is the real prize.
+
+## Dynamic Analysis
+
+There are two ways to approach this: statically and dynamically. I'll cover both.
+
+Let's start with the easier and arguably funnier one — dynamic analysis. Although, low-key, it can be considerably more dangerous.
+
+Imagine playing Russian roulette. It's thrilling, dangerous, and potentially mind-blowing. But why use your own head when you can use a mannequin instead?
+
+The same principle applies to dynamic malware analysis. **Never execute suspicious malware on your primary machine.** Instead, detonate it inside an isolated virtual machine (VM). It's highly recommended to use a dedicated analysis environment with snapshots, restricted network access, and a way to revert the system to its clean state.
+
+Now, let's get to the actual process.
+
+To perform dynamic malware analysis, you need to:
+
+1. Extract the sample from its archive.
+2. Transfer it into your analysis VM.
+3. Prepare your monitoring tools.
+4. Execute the sample and observe its behavior.
+
+Simple enough, isn't it?
+
+Well, not quite. The most important part isn't executing the malware. It's capturing everything that happens while it's running.
+
+You want to monitor as much of its activity as possible, including:
+
+- **Process activity:** process creation, termination, parent-child relationships, command-line arguments, and injected processes.
+- **Filesystem activity:** files created, modified, deleted, or dropped by the malware.
+- **Registry activity:** newly created or modified keys and values, especially those associated with persistence.
+- **Network activity:** DNS queries, HTTP/HTTPS requests, TCP/UDP connections, contacted IP addresses, and downloaded files.
+- **System activity:** services, scheduled tasks, mutexes, loaded modules, and other changes to the operating system.
+
+Tools such as Process Monitor, Process Explorer, Regshot, Wireshark, and TCPView can help you collect and correlate this information.
+
+Remember that malware doesn't necessarily reveal its entire functionality immediately. Some samples delay execution, check whether they're running inside a virtual machine, wait for user interaction, or require communication with their command-and-control infrastructure.
+
+That's why preparation and monitoring are just as important as detonating the sample itself.
+
+**The golden rule: don't just run malware. Make sure you know what it did, when it did it, and where to find the evidence.**
