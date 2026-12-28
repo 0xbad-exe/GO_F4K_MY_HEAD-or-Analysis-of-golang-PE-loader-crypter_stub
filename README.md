@@ -142,7 +142,7 @@ Of course not, my candy bars. <3
 
 The most important part is extracting the payload itself. After all, we're dealing with a crypter, a PE loader. Understanding how the loader works is interesting, but recovering the executable it was designed to conceal is the real prize.
 
-## Dynamic Analysis
+## Payload extraction
 
 There are two ways to approach this: statically and dynamically. I'll cover both.
 
