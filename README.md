@@ -412,3 +412,113 @@ Once everything is configured:
 At this point, we have several sources of evidence that can be correlated to reconstruct the loader's behavior and, hopefully, recover the actual payload.
 
 And that's what we're after!
+
+#### 5. Analyzing the Frida Output
+
+After configuring the tools and detonating the sample, let's take a look at the Frida output.
+
+The first interesting message confirms that our hooks were successfully installed:
+
+```text
+[15:37:54.818] hooks installed in b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9, dumps go to C:\Users\admin\Desktop\work\malwarebazaar\stealer\
+```
+
+Shortly afterward, we can observe an executable memory allocation:
+
+```text
+[15:37:54.892] VirtualAlloc size=0xef000 prot=0x40 -> 0x148670000
+```
+
+The protection value `0x40` corresponds to `PAGE_EXECUTE_READWRITE`. In other words, the process allocated a memory region that can be read, written, and executed.
+
+A few milliseconds later, our `RtlAddFunctionTable` hook was triggered:
+
+```text
+[15:37:54.895] RtlAddFunctionTable table=0x148759000 entries=1926 base=0x148670000
+```
+
+Notice that the registered image base matches the address returned by `VirtualAlloc`. This is a strong indication that we've identified the manually mapped image.
+
+And the best part:
+
+```text
+[15:37:54.898] dumped 0xef000 bytes to C:\Users\admin\Desktop\work\malwarebazaar\stealer\payload_b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9_0x148670000_0.bin (entry point 0x1486d9a78)
+```
+
+**Payload successfully dumped!**
+
+We recovered `0xEF000` bytes (approximately 956 KB) directly from the process memory. The entry point was located at `0x1486D9A78`, corresponding to RVA `0x69A78` relative to the mapped image base.
+
+Now that we have the payload, let's take a closer look at the network activity.
+
+#### 6. Network Traffic Analysis
+
+Our WinHTTP hooks also captured several interesting requests.
+
+The first communication was directed to:
+
+```text
+172.235.164.187:443
+POST /gate
+```
+
+The request contained a multipart/form-data body with three fields:
+
+| Field | Value |
+|---|---|
+| `build_id` | `db4d875902e94b6304cafb7569445d0e` |
+| `format` | `json` |
+| `hwid` | `45EE2E5CF565F4C706E1-ed1e1acb-26e6-7F1A041` |
+
+The presence of a build identifier and a hardware identifier suggests that the malware is identifying the infected system and associating it with a particular build or campaign.
+
+Things get more interesting when we look at the subsequent requests.
+
+The sample also contacted:
+
+```text
+telegram.me:443
+GET /kg03rs
+```
+
+Followed by:
+
+```text
+telegram.me:443
+POST /kg03rs/gate
+```
+
+And finally:
+
+```text
+steamcommunity.com:443
+GET /profiles/76561198589331741
+```
+
+Followed by another POST request:
+
+```text
+steamcommunity.com:443
+POST /profiles/76561198589331741/gate
+```
+
+Notice the recurring `/gate` endpoint and the identical request body containing the same `build_id`, `format`, and `hwid` values.
+
+This is particularly interesting because Telegram and Steam are legitimate services that can be abused as communication channels or infrastructure components by malware operators.
+
+The use of Telegram-related infrastructure, Steam profile references, and the observed registration-style requests resembles communication patterns associated with information stealers, including Vidar-like malware.
+
+However, these indicators alone aren't sufficient to attribute the sample to Vidar. They provide useful leads that should be correlated with the recovered payload, its configuration, and additional behavioral indicators.
+
+#### 7. Why These Findings Matter
+
+At this point, we have achieved two important objectives:
+
+- Successfully recovered the concealed executable from the loader's memory.
+- Collected network indicators that can be investigated further.
+
+The recovered payload can now be examined independently, while the observed domains, IP addresses, URI paths, build identifier, and other relevant artifacts can be preserved for further threat intelligence research.
+
+These findings are also useful when developing detection logic. In particular, the combination of loader behavior, memory-mapping characteristics, and network communication patterns can provide valuable material for creating and testing YARA rules and other detection signatures.
+
+And that's a much better result than simply watching a suspicious process appear in Task Manager.
