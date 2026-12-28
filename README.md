@@ -169,9 +169,8 @@ Now, let's get to the actual process.
 To perform dynamic malware analysis, you need to:
 
 1. Extract the sample from its archive.
-2. Transfer it into your analysis VM.
-3. Prepare your monitoring tools.
-4. Execute the sample and observe its behavior.
+2. Prepare your monitoring tools.
+3. Execute the sample and observe its behavior.
 
 Simple enough, isn't it?
 
@@ -184,8 +183,6 @@ You want to monitor as much of its activity as possible, including:
 - **Registry activity:** newly created or modified keys and values, especially those associated with persistence.
 - **Network activity:** DNS queries, HTTP/HTTPS requests, TCP/UDP connections, contacted IP addresses, and downloaded files.
 - **System activity:** services, scheduled tasks, mutexes, loaded modules, and other changes to the operating system.
-
-Tools such as Process Monitor, Process Explorer, Regshot, Wireshark, and TCPView can help you collect and correlate this information.
 
 Remember that malware doesn't necessarily reveal its entire functionality immediately. Some samples delay execution, check whether they're running inside a virtual machine, wait for user interaction, or require communication with their command-and-control infrastructure.
 
