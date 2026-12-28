@@ -445,6 +445,133 @@ And the best part:
 [15:37:54.898] dumped 0xef000 bytes to C:\Users\admin\Desktop\work\malwarebazaar\stealer\payload_b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9_0x148670000_0.bin (entry point 0x1486d9a78)
 ```
 
+We've successfully dumped the payload from memory. However, there is one small inconvenience: what we currently have is a raw memory image (`.bin`), not a conventional PE executable.
+
+Why? Because Windows loads PE files differently from how they are represented on disk.
+
+When an executable is mapped into memory, its sections are placed at their respective virtual addresses (`VirtualAddress`), rather than their original file offsets (`PointerToRawData`). Consequently, simply renaming the `.bin` file to `.exe` won't do the trick.
+
+Fortunately, we already have everything needed to reconstruct the original PE layout.
+
+The AI kindly wrote a small Python script that parses the PE headers, retrieves the section information, and rebuilds the file using the original raw offsets and sizes.
+
+The script performs the following operations:
+
+1. Validates the DOS (`MZ`) and PE signatures.
+2. Reads the PE headers and determines whether the image is PE32 or PE32+.
+3. Extracts the section table and relevant section properties.
+4. Allocates an output buffer using the original header and section layout.
+5. Copies the PE headers and reconstructs individual sections using their virtual addresses as source offsets and original raw offsets as destinations.
+6. Updates the optional header's `ImageBase` to match the actual memory allocation address, if provided.
+
+Here is the reconstruction script:
+
+```python
+import re
+import struct
+import sys
+
+
+def main():
+    src, dst = sys.argv[1], sys.argv[2]
+    base = int(sys.argv[3], 16) if len(sys.argv) > 3 else None
+
+    if base is None:
+        m = re.search(r'_0x([0-9a-fA-F]+)_', src)
+        base = int(m.group(1), 16) if m else None
+
+    img = open(src, 'rb').read()
+
+    if img[:2] != b'MZ':
+        sys.exit('no MZ header: headers were erased, use pe-sieve instead')
+
+    e = struct.unpack_from('<I', img, 0x3c)[0]
+
+    if img[e:e + 4] != b'PE\0\0':
+        sys.exit('no PE signature')
+
+    nsec = struct.unpack_from('<H', img, e + 6)[0]
+    optsz = struct.unpack_from('<H', img, e + 20)[0]
+    opt = e + 24
+
+    magic = struct.unpack_from('<H', img, opt)[0]
+    is64 = magic == 0x20b
+
+    ep = struct.unpack_from('<I', img, opt + 16)[0]
+    hdr_size = struct.unpack_from('<I', img, opt + 60)[0]
+
+    old_base = struct.unpack_from(
+        '<Q' if is64 else '<I',
+        img,
+        opt + 24
+    )[0]
+
+    secs, end = [], hdr_size
+
+    print(
+        f'PE{"32+" if is64 else "32"} '
+        f'ImageBase in header {old_base:#x} '
+        f'entry RVA {ep:#x}'
+    )
+
+    print(f'{"name":8} {"VA":>8} {"VSize":>8} {"RawPtr":>8} {"RawSize":>8}')
+
+    for i in range(nsec):
+        o = opt + optsz + 40 * i
+
+        name = img[o:o + 8].rstrip(b'\0').decode(errors='replace')
+
+        vsz, va, rsz, raw = struct.unpack_from('<IIII', img, o + 8)
+
+        secs.append((name, va, vsz, raw, rsz))
+        end = max(end, raw + rsz)
+
+        print(f'{name:8} {va:8x} {vsz:8x} {raw:8x} {rsz:8x}')
+
+    print(
+        f'end of last section on disk: {end:#x} '
+        f'(data appended to the file would start here)'
+    )
+
+    out = bytearray(end)
+    out[:hdr_size] = img[:hdr_size]
+
+    for name, va, vsz, raw, rsz in secs:
+        if rsz:
+            chunk = img[va:va + rsz]
+            out[raw:raw + len(chunk)] = chunk
+
+    if base is not None:
+        struct.pack_into(
+            '<Q' if is64 else '<I',
+            out,
+            opt + 24,
+            base
+        )
+
+        print(f'ImageBase set to {base:#x} -> entry point at {base + ep:#x}')
+
+    open(dst, 'wb').write(out)
+
+    print(f'wrote {dst} ({len(out)} bytes)')
+
+
+if __name__ == '__main__':
+    main()
+```
+
+To use it:
+
+```powershell
+python reconstruct.py payload.bin payload.exe
+```
+
+Alternatively, provide the actual image base explicitly:
+
+```powershell
+python reconstruct.py payload.bin payload.exe 0x148670000
+```
+
 **Payload successfully dumped!**
 
 We recovered `0xEF000` bytes (approximately 956 KB) directly from the process memory. The entry point was located at `0x1486D9A78`, corresponding to RVA `0x69A78` relative to the mapped image base.
