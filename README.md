@@ -508,8 +508,6 @@ This is particularly interesting because Telegram and Steam are legitimate servi
 
 The use of Telegram-related infrastructure, Steam profile references, and the observed registration-style requests resembles communication patterns associated with information stealers, including Vidar-like malware.
 
-However, these indicators alone aren't sufficient to attribute the sample to Vidar. They provide useful leads that should be correlated with the recovered payload, its configuration, and additional behavioral indicators.
-
 #### 7. Why These Findings Matter
 
 At this point, we have achieved two important objectives:
