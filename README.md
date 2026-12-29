@@ -824,3 +824,13 @@ After decryption, it checks the DOS signature (`MZ`) and writes the recovered da
 This gives us another way to obtain the concealed payload without executing the malware or relying on runtime instrumentation.
 
 And that's the beauty of reverse engineering: once you understand what the code does, you don't necessarily need to run it to reproduce its behavior.
+
+### Comparing the extracted payloads
+
+One thing worth mentioning: if you try to compare the payloads extracted through static and dynamic analysis using their SHA256 hashes, you may find that they do not match. This is expected because the statically decrypted output is 37 bytes longer than the payload dumped during dynamic analysis.
+
+The reason is simple: the decrypted buffer contains a 37-byte trailer located after the end of the actual PE image. The loader never reads or uses this trailing data. The actual PE occupies `0xA9E00` bytes (695,808 bytes), while the complete output of the decryption routine is `0xA9E25` bytes (695,845 bytes).
+
+To verify that both extraction methods produced the same PE, compare the first 695,808 bytes of the statically decrypted file against the dynamically extracted payload. These bytes should be identical; only the 37-byte trailer is different in length.
+
+In other words, the hash mismatch does not indicate a failed decryption. It is simply a consequence of comparing the complete static output with the PE image extracted from memory.
