@@ -945,3 +945,75 @@ $sha = [Security.Cryptography.SHA256]::Create()
 "Static PE prefix: $(($sha.ComputeHash($prefix) | ForEach-Object { $_.ToString('x2') }) -join '')"
 "Dynamic payload:  $((Get-FileHash .\payload.exe -Algorithm SHA256).Hash)"
 ```
+
+# Indicators of compromise
+
+## Files
+
+| Indicator | Type | Description |
+|---|---|---|
+| `b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9` | SHA-256 | Go crypter stub, as published on MalwareBazaar |
+| `1daa16dc07d62b03bf880f7fc9b8c4f73b487d0fd7ecc82bf675a5b39b3ea24b` | SHA-256 | Payload PE, 695,808 bytes (memory dump converted to file layout) |
+| `440167156a8a8f5f720a2a81ea2177d35aa621c18b8186bf43025dc2e26ca94e` | SHA-256 | Decrypted buffer, 695,845 bytes (payload PE + 37-byte trailer) |
+| `199579b442df9382a8305022f153ef8401ffbd951e6822dca0395825a7f6f8fa` | Authenticode SHA-256 | Signed content of the stub (the signature verifies once the appended padding is removed) |
+
+## Code-signing certificate (self-signed)
+
+| Field | Value |
+|---|---|
+| Subject / Issuer | `CN=Granite Systems Systems, O=Granite Systems Systems, C=US` |
+| Serial | `15:83:fd:1a:20:bb:de:72:f3:cd:79:0a:f0:16:61:e5` |
+| Validity | 2026-12-10 07:30:21 – 2027-12-17 07:30:21 UTC |
+| Signing time | 2026-12-17 07:30:23 UTC |
+| Purpose | Microsoft Individual Code Signing |
+| Timestamp | DigiCert Trusted G4 TimeStamping RSA4096 SHA256 2025 CA1 |
+
+## Stub structure
+
+| Indicator | Value |
+|---|---|
+| Format | PE32+ (x64), Go |
+| End of PE / start of overlay | `0x708200` |
+| Overlay | 1 MiB of zeros → certificate at `0x808200` (`0x1FB8` bytes) → ~88 MiB of random data appended after signing |
+| PE checksum | stored `0x008183EB`, calculated `0x06010A58` |
+| Encrypted payload | first 8 bytes as immediate `0x870B076061253C37` in code, remaining `0xA9E20` bytes at VA `0x9276E8` (`.rdata`) |
+| Decoder | `main.tQlWEGDNWsNOx`: LCG 1 seed `0x58FE6495` (×`0x41C64E6D` + `0x3039`), LCG 2 seed `0xBC9DF643` (×`0x19660D` + `0x3C6EF35F`), array `0xA9E28` bytes, output `0xA9E25` bytes |
+| Strings | `Error during execution: %v`, `Weaving Draft Alignment Report` (decoy) |
+| Junk-code markers | stack string `A-5\|B-3\|C-8`, `Refill Log Entry:`, `Strokes in group:`, `Running LCM:`, `Value and Sum:` |
+| API names resolved at run time (`syscall.LazyProc`) | `VirtualAlloc`, `RtlAddFunctionTable`, `NtQueryInformationThread`, `GetCurrentThread`, `CreateActCtxW`, `ActivateActCtx`, `TlsAlloc`, `TlsSetValue`, `HeapAlloc`, `GetProcessHeap` |
+
+## Payload (decrypted PE)
+
+| Indicator | Value |
+|---|---|
+| Format | PE32+ (x64), sections `.text`, `.rdata`, `.data`, `.pdata`, no import table |
+| ImageBase | `0x148670000`, relocations stripped (Characteristics `0x23`) |
+| SizeOfImage | `0xEF000` |
+| Entry point RVA | `0x69A78` |
+| Exception table | 1926 entries |
+
+## Host indicators (run time)
+
+| Indicator | Description |
+|---|---|
+| Private RWX allocation of `0xEF000` bytes at `0x148670000` | Payload mapped in memory, never written to disk |
+| `RtlAddFunctionTable` from a Go process, 1926 entries, base `0x148670000` | Payload exception table registered |
+| `PEB.ImageBaseAddress` = `0x148670000` | Points to private memory with no matching entry in the loaded-module list |
+| `ProcessParameters.ImagePathName` and `CommandLine` rewritten | Both set to the stub's own path in quotes |
+| No reads of its own file | The overlay is not used at run time |
+
+## Network indicators
+
+| Indicator | Type | Description |
+|---|---|---|
+| `172.235.164[.]187:443` | IPv4 | C2, `POST /gate` |
+| `hxxps://telegram[.]me/kg03rs` | URL | Dead-drop resolver (`GET`) |
+| `hxxps://steamcommunity[.]com/profiles/76561198589331741` | URL | Dead-drop resolver (`GET`) |
+| `/gate` | URI | Check-in path; in the sandbox it was also sent to the resolver hosts (`/kg03rs/gate`, `/profiles/76561198589331741/gate`) |
+| `db4d875902e94b6304cafb7569445d0e` | build_id | Build identifier sent in every check-in |
+| `multipart/form-data`, fields `build_id`, `format=json`, `hwid` | HTTP body | Check-in, 401 bytes |
+| `----WebKitFormBoundary` + 16 characters `A`–`G` | Multipart boundary | Random per request |
+| `Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/71.0.2270.126 Safari/537.36` | User-Agent | Requests to the C2 IP |
+| `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0` | User-Agent | Requests to the resolver hosts |
+
+Network traffic was recorded in FLARE-VM with FakeNet-NG answering all requests. The `POST <resolver>/gate` requests probably appear only because the simulated resolver pages contained no C2 address.
