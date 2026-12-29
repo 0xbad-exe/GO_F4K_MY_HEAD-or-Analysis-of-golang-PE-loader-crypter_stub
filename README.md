@@ -635,3 +635,156 @@ This is particularly interesting because Telegram and Steam are legitimate servi
 
 The use of Telegram-related infrastructure, Steam profile references, and the observed registration-style requests resembles communication patterns associated with information stealers, including Vidar-like malware.
 
+## Static Payload Extraction
+
+So far, we've recovered the payload dynamically by observing the loader during execution. But there is another way to achieve the same result: static extraction.
+
+Instead of executing the malware and waiting for it to decrypt its embedded payload, we can reverse-engineer the decoder and reproduce its logic independently.
+
+For this approach, let's take a closer look at `main.tQlWEGDNWsNOx`.
+
+This function is the payload decoder. `main.main` calls it without arguments, and it returns the decrypted payload as a byte slice.
+
+The function initially looks unnecessarily complicated. Out of its 10,766 instructions, only 105 perform actual work. The remaining instructions consist of 17 repetitions of essentially the same 125-line junk block. Once this junk is removed, the actual decoding routine becomes considerably easier to understand.
+
+Below is the simplified scheme of the function.
+
+### Understanding the Decoder
+
+The first interesting thing is the unusually large stack frame: `0xACAD0` bytes, approximately 691 KB. This is necessary because the entire encrypted payload is constructed as a local stack variable.
+
+Since this exceeds the initial goroutine stack allocation, Go invokes `runtime.morestack` to grow the stack before executing the function body.
+
+**Reconstructing the encrypted buffer**
+
+The encrypted array is assembled on the stack in two parts.
+
+The first eight bytes are embedded directly in the machine code as an immediate value:
+
+```asm
+MOVQ $0x870b076061253c37, ...
+```
+
+Because x86-64 uses little-endian byte ordering, this produces the following sequence:
+
+```text
+37 3C 25 61 60 07 0B 87
+```
+
+These bytes are written to `SP+0xD50`.
+
+The remaining data is copied using `REP MOVSQ`, which transfers `0x153C4` qwords (`0xA9E20` bytes) from `.rdata`, starting at VA `0x9276E8`, to `SP+0xD58`.
+
+Interestingly, `go tool objdump` identifies the source as `runtime.findfunctab+15400`. This happens because the embedded data has no dedicated symbol of its own.
+
+The complete encrypted buffer therefore has the following structure:
+
+| Component | Size |
+|---|---:|
+| Immediate value embedded in code | 8 bytes |
+| Data copied from `.rdata` | `0xA9E20` bytes |
+| **Total** | **`0xA9E28` bytes** |
+
+This also explains why searching the executable for the complete encrypted buffer doesn't work: its first eight bytes and the remaining data are stored in different locations.
+
+### Decryption Algorithm
+
+The actual decryption consists of two stages driven by separate 32-bit Linear Congruential Generators (LCGs).
+
+**Stage 1: Stream decryption**
+
+First, the function allocates a new buffer of `0xA9E28` bytes and initializes an LCG with the seed `0x58FE6495`.
+
+The generator uses the following recurrence:
+
+\[
+s_{n+1}=(s_n \times 0x41C64E6D+0x3039)\bmod 2^{32}
+\]
+
+These are constants commonly associated with the Microsoft Visual C runtime's `rand()` implementation.
+
+For each byte, the generator advances its state and extracts the most significant byte:
+
+\[
+k_i=(s_{i+1}\gg24)\ \&\ 0xFF
+\]
+
+The resulting key byte is subtracted from the corresponding encrypted byte:
+
+\[
+D_i=(E_i-k_i)\bmod256
+\]
+
+This produces the first intermediate buffer.
+
+An important detail is that the keystream is indexed by the original encrypted byte position, not by its eventual position after the permutation stage.
+
+**Stage 2: Reversing the Fisher-Yates shuffle**
+
+The second stage restores the original byte ordering.
+
+The function initializes an array of `0xA9E28` integers containing sequential indices from `0` to `N-1`.
+
+It then performs a backward Fisher-Yates shuffle, iterating from `N-1` down to `1`.
+
+This time, the LCG is initialized with `0xBC9DF643` (equivalent to `-0x436209BD` in the disassembly) and uses the Numerical Recipes constants:
+
+\[
+s_{n+1}=(s_n\times0x19660D+0x3C6EF35F)\bmod2^{32}
+\]
+
+For each iteration, the swap index is calculated as:
+
+\[
+j=(s_{n+1}\gg16)\bmod(i+1)
+\]
+
+The values at positions `i` and `j` are then exchanged.
+
+The short conditional branch comparing the divisor with `-1` is simply a compiler-generated guard for signed division. Under normal execution, it is never taken.
+
+Once the permutation table has been generated, the function allocates a third buffer and scatters the intermediate bytes into their original positions:
+
+\[
+Output[perm[i]]=D_i
+\]
+
+This completes the decryption and restores the original byte ordering.
+
+**Final result**
+
+The function returns the resulting buffer sliced to `0xA9E25` bytes, with a capacity of `0xA9E28`.
+
+The recovered data consists of:
+
+- A PE payload occupying `0xA9E00` bytes.
+- An additional 37-byte trailer that the loader doesn't use.
+
+The final three bytes of the allocated buffer are discarded by the slice operation.
+
+Apart from the stack-growth routine and two bounds-check panic paths, there is no additional meaningful functionality in this decoder.
+
+### Reproducing the Decryption Offline
+
+Now that we understand how the decoder works, reproducing it independently is relatively straightforward.
+
+We simply need to mirror the two stages:
+
+1. Reproduce the first LCG and subtract the generated keystream from the encrypted bytes.
+2. Generate the Fisher-Yates permutation using the second LCG.
+3. Scatter the intermediate bytes according to the generated permutation.
+4. Remove the final three padding bytes.
+
+And thanks to the almighty AI tools, I didn't even have to write the Python script myself. <3
+
+Here is the offline decryption implementation:
+
+[Insert the Python decryption script below.]
+
+The script takes the original loader executable and an extracted `.rdata` blob as input, reconstructs the complete encrypted buffer by prepending the eight-byte immediate value, and performs both decryption stages.
+
+After decryption, it checks the DOS signature (`MZ`) and writes the recovered data to disk.
+
+This gives us another way to obtain the concealed payload without executing the malware or relying on runtime instrumentation.
+
+And that's the beauty of reverse engineering: once you understand what the code does, you don't necessarily need to run it to reproduce its behavior.
