@@ -649,6 +649,10 @@ The function initially looks unnecessarily complicated. Out of its 10,766 instru
 
 Below is the simplified scheme of the function.
 
+<p align="center">
+<img width="2720" height="2240" alt="tQlWEGDNWsNOx_decoder_scheme" src="https://github.com/user-attachments/assets/91989f34-1c63-4d25-9f8e-5fd90ff1c10b" />
+</p>
+
 ### Understanding the Decoder
 
 The first interesting thing is the unusually large stack frame: `0xACAD0` bytes, approximately 691 KB. This is necessary because the entire encrypted payload is constructed as a local stack variable.
