@@ -12,7 +12,7 @@ rule GoFlate_Stub_Decoder_b6497f8b
 {
     meta:
         description = "Go crypter stub: payload decoder main.tQlWEGDNWsNOx with this build's seeds and array head"
-	author      = "0xbad-exe"
+	    author = "0xbad-exe"
         date = "2026-12-29"
         hash = "b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9"
         scope = "file"
