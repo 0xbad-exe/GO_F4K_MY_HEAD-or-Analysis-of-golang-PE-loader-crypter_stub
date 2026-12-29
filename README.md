@@ -43,6 +43,7 @@ I'm glad to present this analysis of a Golang crypter output (or *the crypt*, as
   - [Payload (decrypted PE)](README.md#payload-decrypted-pe)
   - [Host indicators (run time)](README.md#host-indicators-run-time)
   - [Network indicators](README.md#network-indicators)
+- [Final thoughts](README.md#final-thoughts)
 
 ## A Few Words About the Sample
 
@@ -1048,3 +1049,13 @@ $sha = [Security.Cryptography.SHA256]::Create()
 | `Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0` | User-Agent | Requests to the resolver hosts |
 
 Network traffic was recorded in FLARE-VM with FakeNet-NG answering all requests. The `POST <resolver>/gate` requests probably appear only because the simulated resolver pages contained no C2 address.
+
+### Final thoughts
+
+For now, that's it! I tried to shed some light on the most interesting parts of this analysis and explain how everything works under the hood.
+
+This was an interesting challenge: reverse-engineering an encrypted payload protected by a custom-built crypter. Along the way, I gained a deeper understanding of security-check bypasses, custom packers, and their internals. More importantly, I got to tackle a new kind of challenge and add another piece of experience to my reverse-engineering journey.
+
+I hope you enjoyed reading this article and found what you came here for!
+
+Later, chooms! <3
