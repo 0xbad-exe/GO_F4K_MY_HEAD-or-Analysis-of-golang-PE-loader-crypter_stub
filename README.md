@@ -785,7 +785,37 @@ Here is the offline decryption implementation:
 
 [Insert the Python decryption script below.]
 
+***Usage***
+
+\[
+python decrypt.py rdata_blob.bin payload.exe
+\]
+
 The script takes the original loader executable and an extracted `.rdata` blob as input, reconstructs the complete encrypted buffer by prepending the eight-byte immediate value, and performs both decryption stages.
+
+To obtain rdata blob, you need to extract the encrypted data from the loader's .rdata section. The quickest and most convenient way is to use IDA's built-in Python console and execute a small script.
+
+Navigate to the beginning of the encrypted blob in IDA (0x9276E8 in this sample), make sure the cursor is positioned at the first byte, and run:
+
+import ida_bytes
+import ida_kernwin
+
+ea = ida_kernwin.get_screen_ea()
+data = ida_bytes.get_bytes(ea, 0xA9E20)
+
+if data is None or len(data) != 0xA9E20:
+    raise RuntimeError("Failed to read the complete encrypted blob")
+
+with open("rdata_blob.bin", "wb") as f:
+    f.write(data)
+
+print(f"Dumped {len(data)} bytes from 0x{ea:x} to rdata_blob.bin")
+
+This extracts exactly 0xA9E20 bytes starting at the current cursor position and saves them as rdata_blob.bin.
+
+The first eight bytes of the encrypted buffer are not part of this dump: they are embedded separately in a MOVABS instruction as an immediate value. The decryption script prepends those bytes (37 3C 25 61 60 07 0B 87) before processing the extracted blob.
+
+And that's it. Feed the resulting file to the decryptor, and you should get your payload.
 
 After decryption, it checks the DOS signature (`MZ`) and writes the recovered data to disk.
 
