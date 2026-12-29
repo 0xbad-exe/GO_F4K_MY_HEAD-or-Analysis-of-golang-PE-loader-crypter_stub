@@ -955,7 +955,6 @@ $sha = [Security.Cryptography.SHA256]::Create()
 | `b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9` | SHA-256 | Go crypter stub, as published on MalwareBazaar |
 | `1daa16dc07d62b03bf880f7fc9b8c4f73b487d0fd7ecc82bf675a5b39b3ea24b` | SHA-256 | Payload PE, 695,808 bytes (memory dump converted to file layout) |
 | `440167156a8a8f5f720a2a81ea2177d35aa621c18b8186bf43025dc2e26ca94e` | SHA-256 | Decrypted buffer, 695,845 bytes (payload PE + 37-byte trailer) |
-| `199579b442df9382a8305022f153ef8401ffbd951e6822dca0395825a7f6f8fa` | Authenticode SHA-256 | Signed content of the stub (the signature verifies once the appended padding is removed) |
 
 ## Code-signing certificate (self-signed)
 
