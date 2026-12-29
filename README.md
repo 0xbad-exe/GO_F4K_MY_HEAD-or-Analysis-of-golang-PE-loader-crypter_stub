@@ -787,9 +787,9 @@ Here is the offline decryption implementation:
 
 ***Usage***
 
-\[
+```powershell
 python decrypt.py rdata_blob.bin payload.exe
-\]
+```
 
 The script takes the original loader executable and an extracted `.rdata` blob as input, reconstructs the complete encrypted buffer by prepending the eight-byte immediate value, and performs both decryption stages.
 
@@ -797,6 +797,7 @@ To obtain rdata blob, you need to extract the encrypted data from the loader's .
 
 Navigate to the beginning of the encrypted blob in IDA (0x9276E8 in this sample), make sure the cursor is positioned at the first byte, and run:
 
+```python
 import ida_bytes
 import ida_kernwin
 
@@ -810,6 +811,7 @@ with open("rdata_blob.bin", "wb") as f:
     f.write(data)
 
 print(f"Dumped {len(data)} bytes from 0x{ea:x} to rdata_blob.bin")
+```
 
 This extracts exactly 0xA9E20 bytes starting at the current cursor position and saves them as rdata_blob.bin.
 
