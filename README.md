@@ -12,6 +12,39 @@ One of the fundamental principles of a good magician is misdirection. Malware au
 
 I'm glad to present this analysis of a Golang crypter output (or *the crypt*, as our russian-speaking black-hat lads like to call it). Throughout this article, I'll walk you through the features, structure, and inner workings of this PE dropper sample.
 
+# Table of Contents
+
+- [A Few Words About the Sample](README%20%284%29.md#a-few-words-about-the-sample)
+- [The Overlay That Does Absolutely Nothing](README%20%284%29.md#the-overlay-that-does-absolutely-nothing)
+  - [1. To make scanning more inconvenient](README%20%284%29.md#1-to-make-scanning-more-inconvenient)
+  - [2. To make cleanup less straightforward](README%20%284%29.md#2-to-make-cleanup-less-straightforward)
+  - [3. To mislead analysts](README%20%284%29.md#3-to-mislead-analysts)
+  - [4. To give every copy a different hash](README%20%284%29.md#4-to-give-every-copy-a-different-hash)
+  - [5. To create an illusion of legitimacy](README%20%284%29.md#5-to-create-an-illusion-of-legitimacy)
+- [Let's Get to the Real Business](README%20%284%29.md#lets-get-to-the-real-business)
+  - [Extracting the Payload — The Actual Treasure](README%20%284%29.md#extracting-the-payload--the-actual-treasure)
+- [Payload extraction](README%20%284%29.md#payload-extraction)
+  - [Dynamically Extracting the Payload](README%20%284%29.md#dynamically-extracting-the-payload)
+    - [1. Start FakeNet-NG](README%20%284%29.md#1-start-fakenet-ng)
+    - [2. Configure Process Monitor](README%20%284%29.md#2-configure-process-monitor)
+    - [3. Set up Frida hooks](README%20%284%29.md#3-set-up-frida-hooks)
+    - [4. Execute the sample and collect the results](README%20%284%29.md#4-execute-the-sample-and-collect-the-results)
+    - [5. Analyzing the Frida Output](README%20%284%29.md#5-analyzing-the-frida-output)
+    - [6. Network Traffic Analysis](README%20%284%29.md#6-network-traffic-analysis)
+- [Static Payload Extraction](README%20%284%29.md#static-payload-extraction)
+  - [Understanding the Decoder](README%20%284%29.md#understanding-the-decoder)
+  - [Decryption Algorithm](README%20%284%29.md#decryption-algorithm)
+  - [Reproducing the Decryption Offline](README%20%284%29.md#reproducing-the-decryption-offline)
+  - [Comparing the extracted payloads](README%20%284%29.md#comparing-the-extracted-payloads)
+- [Indicators of compromise](README%20%284%29.md#indicators-of-compromise)
+  - [Files](README%20%284%29.md#files)
+  - [Code-signing certificate (self-signed)](README%20%284%29.md#code-signing-certificate-self-signed)
+  - [Stub structure](README%20%284%29.md#stub-structure)
+  - [Payload (decrypted PE)](README%20%284%29.md#payload-decrypted-pe)
+  - [Host indicators (run time)](README%20%284%29.md#host-indicators-run-time)
+  - [Network indicators](README%20%284%29.md#network-indicators)
+
+
 ## A Few Words About the Sample
 
 I was bored and decided to look for something interesting to take apart. That's how this little specimen ended up on my analysis bench. The sample was downloaded from [MalwareBazaar](https://bazaar.abuse.ch/sample/b6497f8b9ea7bd76b41d9cdeda25969c35d4cff9274560f49d129dc3e94767a9/).
