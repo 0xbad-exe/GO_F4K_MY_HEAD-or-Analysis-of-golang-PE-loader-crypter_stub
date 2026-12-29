@@ -783,7 +783,103 @@ And thanks to the almighty AI tools, I didn't even have to write the Python scri
 
 Here is the offline decryption implementation:
 
-[Insert the Python decryption script below.]
+```python
+import struct
+import sys
+
+PAYLOAD_SIZE = 0xA9E28
+RDATA_SIZE = PAYLOAD_SIZE - 8
+OUTPUT_SIZE = 0xA9E25
+
+HEADER_MAGIC = struct.pack("<Q", 0x870B076061253C37)
+
+
+def decrypt_payload(enc_data: bytes) -> bytes:
+    if len(enc_data) != PAYLOAD_SIZE:
+        raise ValueError(
+            f"Expected {PAYLOAD_SIZE:#x} bytes, got {len(enc_data):#x}"
+        )
+
+    # Stage 1: LCG stream subtraction (MSVC CRT-style constants)
+    state1 = 0x58FE6495
+    stage1 = bytearray(PAYLOAD_SIZE)
+
+    for i in range(PAYLOAD_SIZE):
+        state1 = (state1 * 0x41C64E6D + 0x3039) & 0xFFFFFFFF
+        key_byte = (state1 >> 24) & 0xFF
+        stage1[i] = (enc_data[i] - key_byte) & 0xFF
+
+    # Stage 2: Fisher-Yates permutation (Numerical Recipes LCG)
+    perm = list(range(PAYLOAD_SIZE))
+    state2 = 0xBC9DF643  # -0x436209BD as uint32
+
+    for i in range(PAYLOAD_SIZE - 1, 0, -1):
+        state2 = (state2 * 0x19660D + 0x3C6EF35F) & 0xFFFFFFFF
+        j = (state2 >> 16) % (i + 1)
+        perm[i], perm[j] = perm[j], perm[i]
+
+    # Restore original byte order and discard the final 3 bytes
+    output = bytearray(PAYLOAD_SIZE)
+
+    for i in range(PAYLOAD_SIZE):
+        output[perm[i]] = stage1[i]
+
+    return bytes(output[:OUTPUT_SIZE])
+
+
+def validate_pe(data: bytes) -> bool:
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return False
+
+    pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
+
+    if pe_offset + 4 > len(data):
+        return False
+
+    return data[pe_offset:pe_offset + 4] == b"PE\x00\x00"
+
+
+def main():
+    if len(sys.argv) != 3:
+        print(
+            f"Usage: python {sys.argv[0]} "
+            "<rdata_blob.bin> <output_payload.exe>"
+        )
+        sys.exit(1)
+
+    rdata_path, out_path = sys.argv[1], sys.argv[2]
+
+    with open(rdata_path, "rb") as f:
+        rdata_blob = f.read()
+
+    if len(rdata_blob) != RDATA_SIZE:
+        sys.exit(
+            f"Unexpected .rdata blob size: "
+            f"expected {RDATA_SIZE:#x}, got {len(rdata_blob):#x}"
+        )
+
+    # The first 8 bytes are embedded in a MOVABS instruction.
+    # The remaining bytes are extracted from .rdata.
+    encrypted_blob = HEADER_MAGIC + rdata_blob
+
+    decrypted_pe = decrypt_payload(encrypted_blob)
+
+    if validate_pe(decrypted_pe):
+        print("[+] Valid MZ and PE signatures found.")
+    elif decrypted_pe[:2] == b"MZ":
+        print("[!] MZ signature found, but PE signature validation failed.")
+    else:
+        print("[!] Output does not start with an MZ signature.")
+
+    with open(out_path, "wb") as f:
+        f.write(decrypted_pe)
+
+    print(f"[+] Saved {len(decrypted_pe):,} bytes to {out_path}")
+
+
+if __name__ == "__main__":
+    main()
+```
 
 ***Usage***
 
@@ -834,3 +930,18 @@ The reason is simple: the decrypted buffer contains a 37-byte trailer located af
 To verify that both extraction methods produced the same PE, compare the first 695,808 bytes of the statically decrypted file against the dynamically extracted payload. These bytes should be identical; only the 37-byte trailer is different in length.
 
 In other words, the hash mismatch does not indicate a failed decryption. It is simply a consequence of comparing the complete static output with the PE image extracted from memory.
+
+To verify use this commands:
+
+```powershell
+$static  = [IO.File]::ReadAllBytes(".\static_extraction.exe")
+$dynamic = [IO.File]::ReadAllBytes(".\dynamic_extraction.exe")
+
+$prefix = New-Object byte[] $dynamic.Length
+[Array]::Copy($static, $prefix, $dynamic.Length)
+
+$sha = [Security.Cryptography.SHA256]::Create()
+
+"Static PE prefix: $(($sha.ComputeHash($prefix) | ForEach-Object { $_.ToString('x2') }) -join '')"
+"Dynamic payload:  $((Get-FileHash .\payload.exe -Algorithm SHA256).Hash)"
+```
